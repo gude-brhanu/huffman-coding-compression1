@@ -96,30 +96,6 @@ bytes has been produced.
 | Code table as `std::array<std::string, 256>` | Simple and readable for learning; direct lookup by byte value | Integer code + length (faster, less readable) |
 | Store the frequency table in the header | The decoder can rebuild the identical tree from it | Store the tree shape or only code lengths |
 
-### Complexity
-
-Let n be the number of input bytes, k the number of distinct byte values
-(k <= 256), and L the encoded payload length in bits.
-
-| Operation | Time | Extra space |
-| --- | --- | --- |
-| Read input | O(n) | O(n) to hold the input |
-| Count frequencies | O(n) | O(1) (256 counters) |
-| Create leaf nodes | O(k) | O(k) |
-| Insert nodes into the priority queue | O(k log k) | O(k) |
-| Construct Huffman tree | O(k log k) | O(k) |
-| Generate codes | O(k + S) | O(k + S) |
-| Encode | O(n + L) | O(L) bits for the payload |
-| Decode | O(L) | O(n) for the restored output |
-
-Here S is the sum of generated code lengths; storing/copying those string codes
-costs O(S), which is at most O(k^2) if k is treated as variable. With byte
-symbols, k <= 256, so this code-table cost is bounded. The overall time is
-O(n + k log k + L + S). Each byte code has at most 255 bits, so L = O(n);
-with the byte alphabet bounded by 256, runtime is dominated by passes over the
-input. Frequencies and tree nodes use O(k) space, the code table uses O(S),
-and input/output/payload buffers use space proportional to their sizes.
-
 ---
 
 ##  Compressed file format (`HUF1`)
@@ -147,7 +123,46 @@ bits per symbol for coding each byte independently. Huffman coding is optimal
 among prefix codes and guarantees `H <= L < H + 1`, where L is the average code
 length.
 
-### Compression ratio and space saving (Part 6 — Gude Birhanu)
+### Part 6 — Efficiency and Complexity Analysis (Gude Birhanu)
+
+#### 6.1 Introduction
+
+Efficiency analysis describes the time and memory an algorithm needs. Huffman
+coding uses a greedy strategy and a min-priority queue to build an optimal
+binary prefix code for the input frequencies.
+
+#### 6.2 Time Complexity
+
+Let n be the number of input bytes, k the number of distinct byte values
+(k <= 256), and L the encoded payload length in bits.
+
+| Operation | Time | Extra space |
+| --- | --- | --- |
+| Read input | O(n) | O(n) to hold the input |
+| Count frequencies | O(n) | O(1) (256 counters) |
+| Create leaf nodes | O(k) | O(k) |
+| Insert nodes into the priority queue | O(k log k) | O(k) |
+| Construct Huffman tree | O(k log k) | O(k) |
+| Generate codes | O(k + S) | O(k + S) |
+| Encode | O(n + L) | O(L) bits for the payload |
+| Decode | O(L) | O(n) for the restored output |
+
+Here S is the sum of generated code lengths; storing/copying those string codes
+costs O(S), which is at most O(k^2) if k is treated as variable. With byte
+symbols, k <= 256, so this code-table cost is bounded. The overall time is
+O(n + k log k + L + S). Each byte code has at most 255 bits, so L = O(n);
+with the byte alphabet bounded by 256, runtime is dominated by passes over the
+input.
+
+#### 6.3 Space Complexity
+
+The frequency table and Huffman tree use O(k) auxiliary space. The code table
+uses O(S), where S is the sum of all generated code lengths; because this
+project encodes byte values (k <= 256), that table is bounded by the fixed
+alphabet. Input, compressed payload, and decoded output buffers require
+additional space proportional to their sizes.
+
+#### 6.4 Compression Efficiency
 
 The CLI reports both the payload-only result and the actual file result,
 including the HUF1 header:
@@ -162,10 +177,28 @@ For payload-only calculations, compare encoded payload bits with the original
 original bytes; header overhead can make space saving negative for small or
 incompressible inputs.
 
+#### 6.5 Example Calculation
+
 Example: `AAAAABBC` has 8 characters (64 original bits). Its Huffman code
 length is `5*1 + 2*2 + 1*2 = 11` bits, so payload ratio is `11/64 = 17.19%`
 and payload space saving is `(64-11)/64 * 100 = 82.81%`. This excludes the
 header, which must be included when measuring the actual compressed file size.
+
+#### 6.6 Advantages of Huffman Coding in Efficiency
+
+* Frequently occurring symbols receive shorter codes.
+* Huffman coding minimizes weighted average code length among binary prefix
+  codes for the given symbol frequencies.
+* A min-priority queue makes tree construction efficient.
+* It is lossless: decoding recovers the original data exactly.
+
+#### 6.7 Conclusion
+
+Huffman coding is an efficient lossless compression method. Its greedy
+construction and priority queue keep tree-building time low, and it compresses
+well when symbol frequencies differ. Actual savings depend on the input and
+the metadata overhead; small or nearly random files may grow rather than
+shrink.
 
 ### Demo results
 
